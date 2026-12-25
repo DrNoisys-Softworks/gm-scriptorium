@@ -9,6 +9,8 @@
  * Forcing cases B1, B2, B3 and T1 press Tab (or Shift+Tab) from a fresh load until the intended control has focus, then
  * require that at least part of it sits between the top bar and the bottom edge. The bottom edge is the top of the bottom bar,
  * lowered to the top of the screen's unsaved-changes strip when that strip is shown and pinned and does not hold the control.
+ * M1 and S1 (issue 209) open the More menu and the campaign switcher with the keyboard, press Tab or Shift+Tab until focus is
+ * outside them, then require that they are closed and that the focused control is not entirely covered.
  * L1 (the Updates card landing) and W1 (the wide window's scroll padding) pass on main as well, so they prove nothing alone:
  * they guard what must not move. This file does not prove a real Windows browser, real zoom, WebKit, or controls that are only
  * partly hidden (see C215 in .agents/windows-verification.md and the limits in ADR 0070).
@@ -54,6 +56,12 @@ const CASES = [
   { id: 'B2', screen: 'title', what: 'the Landing tagline textarea', key: 'Tab', viewports: [[390, 844]], match: { id: 'pack-tagline-input' } },
   { id: 'B3', screen: 'vocab', what: 'the "Show the file" summary', key: 'Tab', viewports: [[390, 600], [320, 568]], match: { tag: 'SUMMARY', text: /Show the file/ } },
   { id: 'T1', screen: 'overview', what: 'the "Edit title and tagline" link', key: 'Shift+Tab', viewports: [[390, 844]], match: { tag: 'A', text: /Edit title and tagline/ } },
+];
+
+// The two pieces that open over a narrow window's page (issue 209). Each closes when focus leaves it.
+const OPENERS = [
+  { id: 'M1', what: 'the More menu', trigger: '[data-role="more"]', open: 'sheetOpen', expanded: 'moreExpanded' },
+  { id: 'S1', what: 'the campaign switcher', trigger: '[data-role="top-bar"] .cs-trigger', open: 'popOpen', expanded: 'popExpanded' },
 ];
 
 for (const browserName of ['chromium', 'firefox']) {
@@ -150,6 +158,64 @@ for (const browserName of ['chromium', 'firefox']) {
             g.bottom > g.topEdge && g.top < g.bottomEdge,
             `${c.what} is entirely under a bar: rect ${g.top.toFixed(1)}-${g.bottom.toFixed(1)}, top edge ${g.topEdge.toFixed(1)}, bottom edge ${g.bottomEdge.toFixed(1)}, after ${presses} presses`
           );
+        });
+      });
+    }
+  }
+
+  /** What the open pieces and the focused control look like now. `clear` is true when at least one sampled point of the control is painted by the control itself. */
+  function leaveState(page) {
+    return page.evaluate(() => {
+      const shown = (s) => [...document.querySelectorAll(s)].some((n) => !n.hidden);
+      const e = document.activeElement;
+      const r = e.getBoundingClientRect();
+      let clear = false;
+      for (let x = 1; x < 10; x++) {
+        for (let y = 1; y < 10; y++) {
+          const at = document.elementFromPoint(r.left + (r.width * x) / 10, r.top + (r.height * y) / 10);
+          if (at && e.contains(at)) clear = true;
+        }
+      }
+      return {
+        onPage: e !== document.body && e !== document.documentElement,
+        inside: !!e.closest('[data-role="sheet"], [data-role="more"], .cs-wrap'),
+        what: `${e.tagName} "${e.textContent.trim().slice(0, 40)}"`,
+        sheetOpen: shown('[data-role="sheet"]'),
+        popOpen: shown('.cs-pop'),
+        moreExpanded: document.querySelector('[data-role="more"]').getAttribute('aria-expanded'),
+        popExpanded: document.querySelector('[data-role="top-bar"] .cs-trigger').getAttribute('aria-expanded'),
+        clear,
+      };
+    });
+  }
+
+  for (const o of OPENERS) {
+    for (const key of ['Tab', 'Shift+Tab']) {
+      test(`${o.id} in ${browserName}: ${key} out of ${o.what} closes it and leaves the next control in view`, { skip: SKIP, timeout: 240000 }, async (t) => {
+        await withPanel(t, async ({ open }) => {
+          const page = await open(390, 844, 'overview');
+          await page.locator(o.trigger).focus();
+          await page.keyboard.press('Enter');
+          const opened = await leaveState(page);
+          assert.equal(opened[o.open], true, `${o.what} opened`);
+          if (key === 'Tab') {
+            await page.keyboard.press('Tab');
+            const within = await leaveState(page);
+            assert.equal(within.inside, true, `the first Tab goes into ${o.what}, not to ${within.what}`);
+            assert.equal(within[o.open], true, `${o.what} stays open while focus is inside it`);
+          }
+          let now = null;
+          for (let n = 1; n <= MAX_PRESSES; n++) {
+            await page.keyboard.press(key);
+            now = await leaveState(page);
+            // Focus can rest on the document itself between the last control and the first one.
+            if (now.onPage && !now.inside) break;
+          }
+          assert.equal(now.onPage && !now.inside, true, `focus never left ${o.what}`);
+          t.diagnostic(`${o.id} ${browserName} ${key}: landed on ${now.what}`);
+          assert.equal(now[o.open], false, `${o.what} is still open with focus on ${now.what}`);
+          assert.equal(now[o.expanded], 'false', 'the trigger says it is closed');
+          assert.equal(now.clear, true, `${now.what} is entirely covered`);
         });
       });
     }

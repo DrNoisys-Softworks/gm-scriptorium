@@ -47,7 +47,7 @@ Will catch: the forcing controls above, at both edges, in Chromium and Firefox.
 Will not catch, deliberately:
 
 - A strip taller than 96 px, for example a long list of changes on Images.
-- The More sheet, the campaign switcher and the "tab out of date" banner. In a sweep after this change, every focus stop that is still entirely under a bar is in one of those three states, and none are under the top bar, bottom bar or strip anywhere else. Whether those open pieces should close when focus leaves them, or move, is an owner decision and is not made here.
+- The More sheet, the campaign switcher and the "tab out of date" banner. In a sweep after this change, every focus stop that is still entirely under a bar is in one of those three states, and none are under the top bar, bottom bar or strip anywhere else. Whether those open pieces should close when focus leaves them, or move, is an owner decision and is not made here. Amended: issue 209 decided it for the More sheet and the campaign switcher. Both now close as soon as focus leaves them, and tests M1 and S1 cover that in both engines. The banner is still open.
 - Controls that are only partly hidden (WCAG 2.2 AAA 2.4.12). A few remain, by a pixel or two.
 - A browser without `:has()`. It falls back to the bar-only bottom value, so the strip case returns.
 - A change to the top bar's height. The 75 px has to be changed with it. The test for the top edge reads the live bar and would catch it.

@@ -618,6 +618,12 @@
       });
       if (any) closeAll(true);
     });
+    // Issue #209: the open list covers the page behind it, so it closes when focus moves there. A
+    // confirm dialog opened from the list does not count: it hands focus back to the list.
+    document.addEventListener('focusin', function (ev) {
+      if (ev.target.closest('.cs-wrap, dialog.cs-dialog')) return;
+      closeAll(false);
+    });
     document.addEventListener('click', function (ev) {
       // composedPath() is fixed when the click starts, so a row that a click handler has already
       // re-rendered away still counts as inside the switcher.
