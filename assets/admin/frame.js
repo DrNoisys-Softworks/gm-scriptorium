@@ -637,6 +637,15 @@
     });
   }
 
+  /** Issue #209: the open sheet covers the page behind it, so it closes when focus moves there. */
+  function wireLeave() {
+    document.addEventListener('focusin', function (ev) {
+      var sheet = document.querySelector('[data-role="sheet"]');
+      if (!sheet || sheet.hidden || ev.target.closest('[data-role="sheet"], [data-role="more"]')) return;
+      setSheetOpen(false);
+    });
+  }
+
   function clear(node) {
     while (node.firstChild) node.removeChild(node.firstChild);
   }
@@ -1009,6 +1018,7 @@
 
     wireMore();
     wireEscape();
+    wireLeave();
   }
 
   function start() {
